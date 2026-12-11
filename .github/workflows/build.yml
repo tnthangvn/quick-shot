@@ -1,0 +1,96 @@
+name: Build
+
+# Dựng bản chạy ngay cho Linux (.deb + tar.gz) và Windows (.zip).
+# - Mỗi lần push nhánh / mở PR: tải bản dựng ở mục Artifacts của lần chạy.
+# - Push tag dạng v0.1.0: tạo GitHub Release kèm 3 file.
+on:
+  push:
+    branches: ["**"]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Cài thư viện dựng
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libgtk-4-dev pkg-config dpkg-dev
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Test
+        run: cargo test --release --locked
+      - name: Đóng gói
+        run: packaging/build-linux.sh
+      - name: Chạy thử bản dựng trên màn hình ảo
+        run: |
+          sudo apt-get install -y xvfb
+          xvfb-run -a target/release/quickshot full -o /tmp/test.png
+          file /tmp/test.png
+      - uses: actions/upload-artifact@v4
+        with:
+          name: quickshot-linux
+          path: |
+            dist/*.deb
+            dist/*.tar.gz
+
+  windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: true
+          install: >-
+            zip
+            mingw-w64-ucrt-x86_64-gtk4
+            mingw-w64-ucrt-x86_64-rust
+            mingw-w64-ucrt-x86_64-pkgconf
+            mingw-w64-ucrt-x86_64-gcc
+      - name: Build
+        run: cargo build --release --locked
+      - name: Test
+        run: cargo test --release --locked
+      - name: Đóng gói
+        run: bash packaging/windows/bundle.sh
+      - name: Chạy thử bản đóng gói (ngoài môi trường MSYS2)
+        shell: pwsh
+        run: |
+          Expand-Archive dist/quickshot-*-windows-x86_64.zip -DestinationPath $env:RUNNER_TEMP/qs
+          $exe = "$env:RUNNER_TEMP/qs/QuickShot/bin/quickshot.exe"
+          $env:PATH = "C:\Windows\System32;C:\Windows"
+          $p = Start-Process $exe -ArgumentList "--version" -Wait -PassThru -RedirectStandardOutput "$env:RUNNER_TEMP/ver.txt"
+          Get-Content "$env:RUNNER_TEMP/ver.txt"
+          if ($p.ExitCode -ne 0) { throw "quickshot --version lỗi $($p.ExitCode)" }
+          $p = Start-Process $exe -ArgumentList "full", "-o", "$env:RUNNER_TEMP/shot.png" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "quickshot full lỗi $($p.ExitCode)" }
+          Get-Item "$env:RUNNER_TEMP/shot.png" | Format-List Name, Length
+      - uses: actions/upload-artifact@v4
+        with:
+          name: quickshot-windows
+          path: dist/*.zip
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [linux, windows]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: out
+          merge-multiple: true
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: out/*

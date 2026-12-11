@@ -225,6 +225,8 @@ impl Overlay {
             }
             self.monitors.push(info);
         }
+        #[cfg(windows)]
+        crate::win::refine_monitors(&mut self.monitors, self.debug);
         if self.debug {
             eprintln!(
                 "[capture] ảnh {}x{}, desktop logic {}x{} (gốc {},{})",

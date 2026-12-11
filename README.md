@@ -1,9 +1,25 @@
 # quickshot
 
-Ứng dụng chụp màn hình & chú thích kiểu **Flameshot** cho Ubuntu 26 (GNOME, Wayland), viết bằng **Rust + GTK4**.
+Ứng dụng chụp màn hình & chú thích kiểu **Flameshot** cho Ubuntu 26 (GNOME, Wayland) và **Windows 10/11**, viết bằng **Rust + GTK4**.
 Điểm khác biệt: chụp và cắt vùng trên **cả 2 (hoặc nhiều) màn hình** cùng lúc — kéo chuột qua ranh giới màn hình thoải mái.
 
-## Cài đặt
+## Cài bản dựng sẵn (không cần Rust, không cần cài thư viện dựng)
+
+Tải file ở trang **Releases** của repo (hoặc mục *Artifacts* của lần chạy CI *Build* gần nhất):
+
+| Máy | File | Cách cài |
+|---|---|---|
+| Ubuntu/Debian 24.04 trở lên | `quickshot_<ver>_amd64.deb` | `sudo apt install ./quickshot_<ver>_amd64.deb` rồi `quickshot hotkey --key Print` |
+| Linux khác (x86_64, glibc ≥ 2.39, đã có GTK4) | `quickshot-<ver>-linux-x86_64.tar.gz` | giải nén, `./install.sh --no-deps` (không cần sudo) |
+| Windows 10/11 64-bit | `quickshot-<ver>-windows-x86_64.zip` | giải nén, bấm đúp `install.cmd` |
+
+Bản Windows đã kèm sẵn GTK, chạy được cả khi chưa cài (`QuickShot\bin\quickshot.exe`). `install.cmd` copy vào
+`%LOCALAPPDATA%\Programs\QuickShot`, tạo lối tắt Start Menu và gán phím **Print** (xem `README-Windows.txt` trong zip).
+
+Tự dựng các file này: `packaging/build-linux.sh` (Linux) và `packaging/windows/bundle.sh` (trong MSYS2 UCRT64 trên Windows).
+CI `.github/workflows/build.yml` dựng cả hai mỗi lần push; push tag `v*` (vd `v0.1.0`) thì tạo Release kèm 3 file.
+
+## Cài từ mã nguồn (Linux)
 
 Bản trên Google Drive chỉ có mã nguồn (không có file thực thi dựng sẵn), nên cần dựng từ nguồn:
 
@@ -108,6 +124,16 @@ cửa sổ toàn màn hình trên **từng** màn hình, cùng chia sẻ một v
 
 Trên X11 (Xorg) app vẫn chạy; nếu không có portal sẽ tự dùng `gnome-screenshot`, `grim`, `import` hoặc `scrot`.
 
+## Trên Windows
+
+- Chụp bằng GDI cả desktop ảo (mọi màn hình, đúng pixel kể cả khi mỗi màn hình có scale khác nhau).
+- Clipboard: ảnh vẫn còn sau khi quickshot thoát, dán thẳng vào Word, Paint, Zalo, trình duyệt...
+- Phím tắt: `quickshot hotkey --key Print` chạy một tiến trình nền nhỏ giữ phím (tự chạy khi đăng nhập qua
+  `HKCU\...\CurrentVersion\Run`). Với phím Print, quickshot tắt luôn tuỳ chọn "Print mở Snipping Tool" của Windows 11.
+  `quickshot hotkey --remove` để gỡ.
+- Chưa có trên Windows: thông báo sau khi chụp, ẩn app "luôn nổi trên cùng" (cơ chế `SIGUSR1` chỉ có trên Linux).
+- Cấu hình ở `%APPDATA%\quickshot\config.toml`, ảnh lưu vào `Pictures\Screenshots`.
+
 ## Khắc phục sự cố
 
 - **Không chụp được / "Access denied"**: cài `xdg-desktop-portal-gnome`, đăng xuất rồi vào lại.
@@ -126,7 +152,7 @@ sudo apt install cargo rustc libgtk-4-dev build-essential pkg-config
 cargo build --release      # → target/release/quickshot
 ```
 
-Mã nguồn: `src/capture.rs` (chụp qua portal), `src/overlay.rs` (giao diện & công cụ), `src/render.rs` (vẽ chú thích),
+Mã nguồn: `src/capture.rs` (chụp qua portal), `src/win.rs` + `src/hotkey_win.rs` (phần riêng Windows), `src/overlay.rs` (giao diện & công cụ), `src/render.rs` (vẽ chú thích),
 `src/output.rs` (clipboard/lưu), `src/hotkey.rs` (gsettings), `src/config.rs`, `src/model.rs`.
 
 ## Ẩn app luôn nổi trên cùng khi chụp

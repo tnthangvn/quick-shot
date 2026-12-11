@@ -1,7 +1,12 @@
-//! quickshot — chụp & chú thích màn hình kiểu Flameshot cho Ubuntu (GNOME/Wayland), hỗ trợ nhiều màn hình.
+//! quickshot — chụp & chú thích màn hình kiểu Flameshot cho Ubuntu (GNOME/Wayland) và Windows,
+//! hỗ trợ nhiều màn hình.
+
+// Windows: là ứng dụng cửa sổ để bấm phím tắt không bật cửa sổ console đen.
+#![cfg_attr(windows, windows_subsystem = "windows")]
 
 mod capture;
 mod config;
+#[cfg_attr(windows, path = "hotkey_win.rs")]
 mod hotkey;
 mod inhibit;
 mod model;
@@ -9,6 +14,8 @@ mod output;
 mod overlay;
 mod render;
 mod settings;
+#[cfg(windows)]
+mod win;
 
 use clap::{Parser, Subcommand};
 use gtk4 as gtk;
@@ -19,7 +26,7 @@ use std::path::PathBuf;
 pub const DESKTOP_ID: &str = "dev.quickshot.QuickShot";
 
 const LONG_ABOUT: &str = "\
-quickshot — chụp màn hình & chú thích kiểu Flameshot cho Ubuntu (GNOME, Wayland/X11).
+quickshot — chụp màn hình & chú thích kiểu Flameshot cho Ubuntu (GNOME, Wayland/X11) và Windows.
 Chụp và cắt vùng trên NHIỀU màn hình cùng lúc.
 
 Trong giao diện chọn vùng:
@@ -40,13 +47,14 @@ Công cụ vẽ (bấm phím hoặc chọn trên thanh công cụ):
   1-9, 0        chọn màu nhanh;  lăn chuột hoặc [ ]  đổi độ dày nét
   Ctrl+Z / Ctrl+Shift+Z / Delete   hoàn tác / làm lại / xoá nét cuối
 
-Cấu hình: ~/.config/quickshot/config.toml   (tạo mẫu: quickshot config --init)";
+Cấu hình: ~/.config/quickshot/config.toml, trên Windows %APPDATA%\\quickshot\\config.toml
+(tạo mẫu: quickshot config --init)";
 
 #[derive(Parser)]
 #[command(
     name = "quickshot",
     version,
-    about = "Chụp màn hình & chú thích kiểu Flameshot cho GNOME/Wayland, hỗ trợ nhiều màn hình",
+    about = "Chụp màn hình & chú thích kiểu Flameshot cho GNOME/Wayland và Windows, hỗ trợ nhiều màn hình",
     long_about = LONG_ABOUT,
     help_template = "{name} {version}\n{about-section}\n{usage-heading} {usage}\n\n{all-args}{after-help}",
     after_help = "Chạy không tham số = mở giao diện chọn vùng. Xem thêm: quickshot <lệnh> --help"
@@ -101,7 +109,7 @@ enum Cmd {
     },
     /// Liệt kê các màn hình và vị trí của chúng
     Screens,
-    /// Gán / gỡ phím tắt toàn cục trong GNOME
+    /// Gán / gỡ phím tắt toàn cục (GNOME; trên Windows: tiến trình nền tự chạy khi đăng nhập)
     Hotkey {
         /// Tổ hợp phím, vd: Print, "<Shift>Print", "<Super>s", "<Ctrl><Alt>a"
         #[arg(short, long, default_value = "Print", value_name = "PHÍM")]
@@ -109,7 +117,7 @@ enum Cmd {
         /// Lệnh chạy khi bấm phím (mặc định: đường dẫn của quickshot hiện tại)
         #[arg(short, long, value_name = "LỆNH")]
         command: Option<String>,
-        /// Gỡ phím tắt đã gán và trả lại phím Print cho GNOME
+        /// Gỡ phím tắt đã gán và trả lại phím Print cho hệ điều hành
         #[arg(long)]
         remove: bool,
     },
@@ -121,9 +129,18 @@ enum Cmd {
     },
     /// Mở cửa sổ cài đặt (chỉnh phím tắt, thư mục lưu, màu... bằng giao diện)
     Settings,
+    /// (Windows) tiến trình nền giữ phím tắt; `quickshot hotkey` tự chạy nó
+    #[cfg(windows)]
+    #[command(hide = true)]
+    Daemon {
+        #[arg(short, long, default_value = "Print")]
+        key: String,
+    },
 }
 
 fn main() {
+    #[cfg(windows)]
+    win::init();
     let cli = Cli::parse();
     let code = match cli.cmd.unwrap_or(Cmd::Gui {
         ratio: None,
@@ -145,6 +162,8 @@ fn main() {
         } => run_hotkey(key, command, remove),
         Cmd::Config { init } => run_config(init),
         Cmd::Settings => settings::run(),
+        #[cfg(windows)]
+        Cmd::Daemon { key } => hotkey::run_daemon(&key),
     };
     std::process::exit(code);
 }
@@ -293,6 +312,17 @@ fn run_full(
             eprintln!("quickshot: không lấy được danh sách màn hình");
             return 1;
         }
+        #[cfg(windows)]
+        {
+            // Windows: ảnh chụp theo pixel vật lý, lấy luôn vùng vật lý của màn hình.
+            let phys = win::physical_monitors();
+            let logical: Vec<model::Rect> = mons.iter().map(|m| m.1).collect();
+            if let Some(pairs) = model::pair_by_layout(&logical, &phys) {
+                if let Some(&p) = pairs.get(n) {
+                    crop = Some(phys[p]);
+                }
+            }
+        }
         let Some((_, r, _)) = mons.get(n) else {
             eprintln!(
                 "quickshot: không có màn hình số {n} (có {} màn hình)",
@@ -306,12 +336,14 @@ fn run_full(
         let maxy = mons.iter().map(|m| m.1.bottom()).fold(f64::MIN, f64::max);
         let rx = bounds.w / (maxx - minx);
         let ry = bounds.h / (maxy - miny);
-        crop = Some(model::Rect::new(
-            (r.x - minx) * rx,
-            (r.y - miny) * ry,
-            r.w * rx,
-            r.h * ry,
-        ));
+        if crop.is_none() {
+            crop = Some(model::Rect::new(
+                (r.x - minx) * rx,
+                (r.y - miny) * ry,
+                r.w * rx,
+                r.h * ry,
+            ));
+        }
     }
     if let Some(s) = region {
         let parts: Vec<f64> = s.split(',').filter_map(|p| p.trim().parse().ok()).collect();
@@ -376,7 +408,7 @@ fn run_full(
                 }
                 output::ClipResult::NeedGtk => {
                     eprintln!(
-                        "quickshot: cần 'wl-copy' (gói wl-clipboard) hoặc 'xclip' để copy ở chế độ dòng lệnh"
+                        "quickshot: không copy được ảnh (Linux cần 'wl-copy' hoặc 'xclip' ở chế độ dòng lệnh)"
                     );
                     code = 1;
                 }

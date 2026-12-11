@@ -303,3 +303,71 @@ impl MonitorInfo {
         )
     }
 }
+
+/// Ghép từng màn hình GDK (toạ độ logic) với màn hình vật lý tương ứng.
+///
+/// Hai danh sách mô tả cùng một bố cục nhưng ở hai hệ toạ độ khác nhau (khi mỗi
+/// màn hình có scale riêng, toạ độ logic có thể lệch hẳn so với vật lý), nên ghép
+/// theo thứ tự trái→phải, trên→dưới. Trả về `None` nếu số màn hình không khớp.
+/// Kết quả: phần tử thứ i là chỉ số màn hình vật lý của màn hình logic thứ i.
+#[allow(dead_code)]
+pub fn pair_by_layout(logical: &[Rect], physical: &[Rect]) -> Option<Vec<usize>> {
+    if logical.len() != physical.len() || logical.is_empty() {
+        return None;
+    }
+    let order = |v: &[Rect]| {
+        let mut idx: Vec<usize> = (0..v.len()).collect();
+        idx.sort_by(|&a, &b| {
+            let (ra, rb) = (v[a], v[b]);
+            ra.x.partial_cmp(&rb.x)
+                .unwrap_or(std::cmp::Ordering::Equal)
+                .then(ra.y.partial_cmp(&rb.y).unwrap_or(std::cmp::Ordering::Equal))
+        });
+        idx
+    };
+    let lo = order(logical);
+    let po = order(physical);
+    let mut out = vec![0; logical.len()];
+    for (l, p) in lo.into_iter().zip(po) {
+        out[l] = p;
+    }
+    Some(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn pair_same_order() {
+        let l = [
+            Rect::new(0., 0., 1920., 1080.),
+            Rect::new(1920., 0., 1280., 720.),
+        ];
+        let p = [
+            Rect::new(0., 0., 1920., 1080.),
+            Rect::new(1920., 0., 2560., 1440.),
+        ];
+        assert_eq!(pair_by_layout(&l, &p), Some(vec![0, 1]));
+    }
+
+    #[test]
+    fn pair_different_enumeration_order() {
+        // Màn hình phụ nằm bên trái, liệt kê theo thứ tự khác nhau.
+        let l = [
+            Rect::new(0., 0., 1280., 720.),
+            Rect::new(-1920., 0., 1920., 1080.),
+        ];
+        let p = [
+            Rect::new(-1920., 0., 1920., 1080.),
+            Rect::new(0., 0., 2560., 1440.),
+        ];
+        assert_eq!(pair_by_layout(&l, &p), Some(vec![1, 0]));
+    }
+
+    #[test]
+    fn pair_count_mismatch() {
+        let l = [Rect::new(0., 0., 1., 1.)];
+        assert_eq!(pair_by_layout(&l, &[]), None);
+    }
+}

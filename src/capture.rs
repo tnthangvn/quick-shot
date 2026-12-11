@@ -5,9 +5,12 @@
 //!    trả về ảnh ghép của tất cả màn hình.
 //! 2. Các lệnh ngoài nếu có: gnome-screenshot, grim, import (ImageMagick), scrot — dùng cho X11
 //!    hoặc máy không có portal.
+//!
+//! Trên Windows: chụp cả desktop ảo bằng GDI (xem `win.rs`).
 
 use image::RgbaImage;
 use std::path::{Path, PathBuf};
+#[cfg(unix)]
 use std::process::Command;
 
 pub struct Captured {
@@ -27,6 +30,21 @@ pub fn capture_all(debug: bool) -> Result<Captured, String> {
         });
     }
 
+    #[cfg(windows)]
+    match crate::win::capture_virtual_screen() {
+        Ok(img) => {
+            if debug {
+                eprintln!("[capture] GDI OK: {}x{}", img.width(), img.height());
+            }
+            return Ok(Captured {
+                image: img,
+                source: "gdi",
+            });
+        }
+        Err(e) => errors.push(format!("gdi: {e}")),
+    }
+
+    #[cfg(target_os = "linux")]
     match capture_portal() {
         Ok(img) => {
             if debug {
@@ -45,6 +63,7 @@ pub fn capture_all(debug: bool) -> Result<Captured, String> {
         }
     }
 
+    #[cfg(unix)]
     for (name, args) in external_commands() {
         if which(name).is_none() {
             continue;
@@ -76,6 +95,7 @@ pub fn capture_all(debug: bool) -> Result<Captured, String> {
     ))
 }
 
+#[cfg(target_os = "linux")]
 fn capture_portal() -> Result<RgbaImage, String> {
     let rt = tokio::runtime::Builder::new_current_thread()
         .enable_all()
@@ -102,6 +122,7 @@ fn capture_portal() -> Result<RgbaImage, String> {
     Ok(img)
 }
 
+#[cfg(unix)]
 fn external_commands() -> Vec<(&'static str, Vec<String>)> {
     let out = tmp_path();
     let o = out.to_string_lossy().to_string();
@@ -123,6 +144,7 @@ fn external_commands() -> Vec<(&'static str, Vec<String>)> {
     ]
 }
 
+#[cfg(unix)]
 fn capture_command(cmd: &str, args: &[String]) -> Result<RgbaImage, String> {
     let out = args.last().cloned().unwrap_or_default();
     let status = Command::new(cmd)
@@ -139,6 +161,7 @@ fn capture_command(cmd: &str, args: &[String]) -> Result<RgbaImage, String> {
     Ok(img)
 }
 
+#[cfg(unix)]
 fn tmp_path() -> PathBuf {
     let dir = std::env::var_os("XDG_RUNTIME_DIR")
         .map(PathBuf::from)
