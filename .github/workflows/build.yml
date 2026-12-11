@@ -76,6 +76,29 @@ jobs:
           $p = Start-Process $exe -ArgumentList "full", "-o", "$env:RUNNER_TEMP/shot.png" -Wait -PassThru
           if ($p.ExitCode -ne 0) { throw "quickshot full lỗi $($p.ExitCode)" }
           Get-Item "$env:RUNNER_TEMP/shot.png" | Format-List Name, Length
+          # GTK khởi động được với DLL kèm theo: liệt kê màn hình, mở lớp chọn vùng.
+          $t = $env:RUNNER_TEMP
+          $p = Start-Process $exe -ArgumentList "screens" -Wait -PassThru -RedirectStandardOutput "$t/screens.txt" -RedirectStandardError "$t/screens.err"
+          Get-Content "$t/screens.txt", "$t/screens.err"
+          if ($p.ExitCode -ne 0) { throw "quickshot screens lỗi $($p.ExitCode)" }
+          $g = Start-Process $exe -ArgumentList "--debug", "gui" -PassThru -RedirectStandardError "$t/gui.err"
+          Start-Sleep -Seconds 8
+          $alive = -not $g.HasExited
+          if ($alive) { Stop-Process -Id $g.Id -Force }
+          Get-Content "$t/gui.err"
+          if (-not $alive) { throw "quickshot gui thoát sớm (mã $($g.ExitCode))" }
+          # Phím tắt: ghi registry + tiến trình nền giữ phím, rồi gỡ.
+          Start-Process $exe -ArgumentList "hotkey", "--key", "<Ctrl><Alt>F9" -Wait
+          Start-Sleep -Seconds 2
+          $run = (Get-ItemProperty "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run").QuickShot
+          "Run = $run"
+          $daemon = Get-CimInstance Win32_Process -Filter "Name='quickshot.exe'" | Where-Object { $_.CommandLine -like "*daemon*" }
+          if (-not $run -or -not $daemon) { throw "gán phím tắt không thành công" }
+          Start-Process $exe -ArgumentList "hotkey", "--remove" -Wait
+          Start-Sleep -Seconds 2
+          $left = Get-CimInstance Win32_Process -Filter "Name='quickshot.exe'"
+          if ($left) { throw "tiến trình nền vẫn còn sau khi gỡ" }
+          "hotkey OK"
       - uses: actions/upload-artifact@v4
         with:
           name: quickshot-windows
