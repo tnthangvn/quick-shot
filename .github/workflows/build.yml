@@ -119,6 +119,23 @@ jobs:
           name: quickshot-windows
           path: dist/*.zip
 
+  macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Cài thư viện dựng
+        run: brew install gtk4 pkgconf
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Test
+        run: cargo test --locked
+      - name: Build app thanh menu
+        run: bash packaging/macos/build.sh
+      - name: Kiểm tra chữ ký và CLI
+        run: |
+          codesign --verify --deep --strict target/QuickShot.app
+          target/QuickShot.app/Contents/MacOS/quickshot-core --version
+
   release:
     if: startsWith(github.ref, 'refs/tags/v')
     needs: [linux, windows]
