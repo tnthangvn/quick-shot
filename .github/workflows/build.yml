@@ -89,9 +89,10 @@ jobs:
           Get-Content "$t/gui.err"
           if (-not $alive) { throw "quickshot gui thoát sớm (mã $($g.ExitCode))" }
           # Cài như người dùng (install.ps1, Windows PowerShell 5.1) với phím thử, rồi gỡ.
+          $ps = "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe"
           $prog = Join-Path $env:LOCALAPPDATA "Programs\QuickShot"
           $menu = Join-Path ([Environment]::GetFolderPath("Programs")) "QuickShot.lnk"
-          powershell -NoProfile -ExecutionPolicy Bypass -File "$t/qs/QuickShot/install.ps1" -Key "<Ctrl><Alt>F9"
+          & $ps -NoProfile -ExecutionPolicy Bypass -File "$t/qs/QuickShot/install.ps1" -Key "<Ctrl><Alt>F9"
           if ($LASTEXITCODE -ne 0) { throw "install.ps1 lỗi" }
           Start-Sleep -Seconds 2
           $run = (Get-ItemProperty "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run").QuickShot
@@ -100,7 +101,7 @@ jobs:
           if (-not (Test-Path "$prog/bin/quickshot.exe")) { throw "chưa copy vào $prog" }
           if (-not (Test-Path $menu)) { throw "chưa có lối tắt Start Menu" }
           if (-not $run -or -not $daemon) { throw "gán phím tắt không thành công" }
-          powershell -NoProfile -ExecutionPolicy Bypass -File "$prog/uninstall.ps1"
+          & $ps -NoProfile -ExecutionPolicy Bypass -File "$prog/uninstall.ps1"
           Start-Sleep -Seconds 6
           if (Get-CimInstance Win32_Process -Filter "Name='quickshot.exe'") { throw "tiến trình nền vẫn còn sau khi gỡ" }
           if (Test-Path $menu) { throw "lối tắt Start Menu vẫn còn" }
