@@ -2,13 +2,20 @@ name: Build
 
 # Dựng bản chạy ngay cho Linux (.deb + tar.gz) và Windows (.zip).
 # - Mỗi lần push nhánh / mở PR: tải bản dựng ở mục Artifacts của lần chạy.
-# - Push tag dạng v0.1.0: tạo GitHub Release kèm 3 file.
+# - Push tag dạng v1.0.0, hoặc tạo Release trên GitHub (Releases > Draft a new release,
+#   tag mới dạng v1.0.0): dựng rồi gắn 3 file vào Release đó.
 on:
   push:
     branches: ["**"]
     tags: ["v*"]
   pull_request:
   workflow_dispatch:
+  release:
+    types: [published]
+
+# Tạo Release kèm tag mới sinh ra 2 sự kiện (push tag + release): chạy lần lượt.
+concurrency:
+  group: build-${{ github.ref }}
 
 permissions:
   contents: read
@@ -126,3 +133,4 @@ jobs:
       - uses: softprops/action-gh-release@v2
         with:
           files: out/*
+          overwrite_files: true
