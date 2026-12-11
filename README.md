@@ -1,6 +1,6 @@
 # quickshot
 
-Ứng dụng chụp màn hình & chú thích kiểu **Flameshot** cho Ubuntu 26 (GNOME, Wayland) và **Windows 10/11**, viết bằng **Rust + GTK4**.
+Ứng dụng chụp màn hình & chú thích kiểu **Flameshot** cho Ubuntu 26 (GNOME, Wayland), **Windows 10/11** và **macOS**, viết bằng **Rust + GTK4** (thanh menu macOS dùng AppKit).
 Điểm khác biệt: chụp và cắt vùng trên **cả 2 (hoặc nhiều) màn hình** cùng lúc — kéo chuột qua ranh giới màn hình thoải mái.
 
 ## Cài bản dựng sẵn (không cần Rust, không cần cài thư viện dựng)
@@ -53,6 +53,37 @@ Rust chỉ cần khi phải build (>= 1.85, edition 2024).
 Nếu mở qua phím tắt hoặc icon trong menu, GNOME nhớ lựa chọn này và không hỏi lại.
 
 ## Dùng
+
+### Chạy trên macOS
+
+Cần macOS 14 trở lên, Rust (edition 2024), Xcode Command Line Tools có `swiftc`, Homebrew và GTK4 ≥ 4.14:
+
+```bash
+brew install gtk4 pkgconf
+bash packaging/macos/build.sh
+open target/QuickShot.app
+```
+
+Hoặc bấm đúp `run-macos.command`: lần đầu tự build, các lần sau chỉ mở bản `.app` hiện có để giữ chữ ký và quyền đã cấp.
+Khi sửa mã nguồn, chạy lại `bash packaging/macos/build.sh`.
+
+QuickShot nằm trên **thanh menu macOS**, với các mục **Chụp màn hình**, **Bật/Tắt QuickShot**, **Cài đặt…**, **Quyền chụp màn hình…** và **Thoát**.
+Tắt QuickShot vô hiệu hoá mục chụp trong thanh menu; Cài đặt vẫn mở được, và trạng thái bật/tắt được nhớ sau khi mở lại app.
+Chụp và đóng lớp chọn vùng không làm thoát ứng dụng thanh menu. Các lệnh CLI bên dưới vẫn hoạt động độc lập.
+Lớp chọn vùng phủ ngay trên Desktop/Space hiện tại, không dùng chế độ fullscreen tạo Desktop mới của macOS.
+
+Lần đầu chụp, cấp quyền cho **QuickShot** tại **System Settings → Privacy & Security → Screen & System Audio Recording**, rồi thoát và mở lại app.
+Nếu chạy CLI từ Terminal, cấp quyền cho Terminal đó. Script đặt designated requirement cố định theo bundle ID cho chữ ký ad hoc của bản build cục bộ. Nếu chuyển từ một bản thử cũ và macOS còn giữ mục quyền không hợp lệ, gỡ mục QuickShot cũ khỏi danh sách, thêm lại `target/QuickShot.app` và mở lại.
+Nếu có chứng chỉ ký ứng dụng, dùng `QUICKSHOT_SIGN_IDENTITY="tên chứng chỉ" bash packaging/macos/build.sh` để dùng chữ ký đó.
+
+Ảnh các màn hình được ghép theo vị trí desktop, dùng mật độ pixel cao nhất để giữ chi tiết Retina; màn hình có mật độ thấp hơn được phóng tương ứng.
+**Command+C/S/Z/A** dùng được như Ctrl+C/S/Z/A. Ảnh clipboard vẫn tồn tại sau khi cửa sổ chụp đóng.
+Phím tắt toàn cục chưa tự đăng ký: có thể tạo shortcut macOS chạy lệnh `"/đường/dẫn/quickshot-core" gui` (binary ở `target/QuickShot.app/Contents/MacOS/quickshot-core`) rồi gán tổ hợp phím.
+Cấu hình ở `~/Library/Application Support/quickshot/config.toml`. Thông báo sau khi chụp hiện chưa hỗ trợ trên macOS.
+
+Đây là bản build cục bộ, còn dùng thư viện GTK đã cài trên máy; `.app` chưa phải gói phân phối độc lập đã notarize.
+
+### Chọn vùng và chú thích
 
 Bấm **Print** (hoặc chạy `quickshot`). Màn hình tối đi, kéo chuột để chọn vùng — qua cả 2 màn hình được.
 

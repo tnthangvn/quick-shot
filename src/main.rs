@@ -1,4 +1,4 @@
-//! quickshot — chụp & chú thích màn hình kiểu Flameshot cho Ubuntu (GNOME/Wayland) và Windows,
+//! quickshot — chụp & chú thích màn hình kiểu Flameshot cho Linux, Windows và macOS,
 //! hỗ trợ nhiều màn hình.
 
 // Windows: là ứng dụng cửa sổ để bấm phím tắt không bật cửa sổ console đen.
@@ -7,6 +7,7 @@
 mod capture;
 mod config;
 #[cfg_attr(windows, path = "hotkey_win.rs")]
+#[cfg_attr(target_os = "macos", path = "hotkey_mac.rs")]
 mod hotkey;
 mod inhibit;
 mod model;
@@ -16,6 +17,8 @@ mod render;
 mod settings;
 #[cfg(windows)]
 mod win;
+#[cfg(target_os = "macos")]
+mod mac;
 
 use clap::{Parser, Subcommand};
 use gtk4 as gtk;
@@ -26,7 +29,7 @@ use std::path::PathBuf;
 pub const DESKTOP_ID: &str = "dev.quickshot.QuickShot";
 
 const LONG_ABOUT: &str = "\
-quickshot — chụp màn hình & chú thích kiểu Flameshot cho Ubuntu (GNOME, Wayland/X11) và Windows.
+quickshot — chụp màn hình & chú thích kiểu Flameshot cho Linux, Windows và macOS.
 Chụp và cắt vùng trên NHIỀU màn hình cùng lúc.
 
 Trong giao diện chọn vùng:
@@ -48,13 +51,14 @@ Công cụ vẽ (bấm phím hoặc chọn trên thanh công cụ):
   Ctrl+Z / Ctrl+Shift+Z / Delete   hoàn tác / làm lại / xoá nét cuối
 
 Cấu hình: ~/.config/quickshot/config.toml, trên Windows %APPDATA%\\quickshot\\config.toml
+Trên macOS: ~/Library/Application Support/quickshot/config.toml; dùng được cả Command thay cho Ctrl.
 (tạo mẫu: quickshot config --init)";
 
 #[derive(Parser)]
 #[command(
     name = "quickshot",
     version,
-    about = "Chụp màn hình & chú thích kiểu Flameshot cho GNOME/Wayland và Windows, hỗ trợ nhiều màn hình",
+    about = "Chụp màn hình & chú thích kiểu Flameshot cho Linux, Windows và macOS, hỗ trợ nhiều màn hình",
     long_about = LONG_ABOUT,
     help_template = "{name} {version}\n{about-section}\n{usage-heading} {usage}\n\n{all-args}{after-help}",
     after_help = "Chạy không tham số = mở giao diện chọn vùng. Xem thêm: quickshot <lệnh> --help"
@@ -109,7 +113,7 @@ enum Cmd {
     },
     /// Liệt kê các màn hình và vị trí của chúng
     Screens,
-    /// Gán / gỡ phím tắt toàn cục (GNOME; trên Windows: tiến trình nền tự chạy khi đăng nhập)
+    /// Gán / gỡ phím tắt toàn cục (GNOME/Windows; macOS: xem hướng dẫn Shortcuts)
     Hotkey {
         /// Tổ hợp phím, vd: Print, "<Shift>Print", "<Super>s", "<Ctrl><Alt>a"
         #[arg(short, long, default_value = "Print", value_name = "PHÍM")]

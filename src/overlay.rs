@@ -855,7 +855,9 @@ impl Overlay {
     }
 
     fn on_key(&mut self, key: gdk::Key, state: gdk::ModifierType) -> Option<Action> {
-        let ctrl = state.contains(gdk::ModifierType::CONTROL_MASK);
+        let ctrl = state.contains(gdk::ModifierType::CONTROL_MASK)
+            || (cfg!(target_os = "macos")
+                && state.intersects(gdk::ModifierType::META_MASK | gdk::ModifierType::SUPER_MASK));
         let shift = state.contains(gdk::ModifierType::SHIFT_MASK);
 
         if let Some(i) = self.editing {
@@ -1697,7 +1699,7 @@ fn build_windows(app: &gtk::Application, shared: &Shared) {
         let win: gtk::Window = win.upcast();
         win.set_title(Some("quickshot"));
         win.set_decorated(false);
-        win.set_resizable(true);
+        win.set_resizable(!cfg!(target_os = "macos"));
         let g = monitor.geometry();
         win.set_default_size(g.width(), g.height());
 
@@ -1794,8 +1796,13 @@ fn build_windows(app: &gtk::Application, shared: &Shared) {
             win.add_controller(key);
         }
 
+        #[cfg(not(target_os = "macos"))]
         win.fullscreen_on_monitor(monitor);
+        #[cfg(target_os = "macos")]
+        crate::mac::configure_overlay(&win, monitor, false);
         win.present();
+        #[cfg(target_os = "macos")]
+        crate::mac::configure_overlay(&win, monitor, shared.borrow().debug);
         area.grab_focus();
 
         let mut ov = shared.borrow_mut();
