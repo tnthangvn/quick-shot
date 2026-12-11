@@ -207,6 +207,9 @@ pub fn install(key: &str, _command: &str) -> Result<String, String> {
     stop_daemon();
     std::process::Command::new(&exe)
         .args(["daemon", "--key", key])
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
         .spawn()
         .map_err(|e| format!("không chạy được tiến trình nền: {e}"))?;
     Ok(format!(
@@ -294,7 +297,12 @@ pub fn run_daemon(key: &str) -> i32 {
             if msg.message == WM_HOTKEY {
                 // Ta vừa nhận phím nên được quyền cho cửa sổ chụp lên trước.
                 AllowSetForegroundWindow(ASFW_ANY);
-                let _ = std::process::Command::new(&exe).arg("gui").spawn();
+                let _ = std::process::Command::new(&exe)
+                    .arg("gui")
+                    .stdin(std::process::Stdio::null())
+                    .stdout(std::process::Stdio::null())
+                    .stderr(std::process::Stdio::null())
+                    .spawn();
                 continue;
             }
             TranslateMessage(&msg);

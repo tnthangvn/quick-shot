@@ -66,6 +66,7 @@ jobs:
         run: bash packaging/windows/bundle.sh
       - name: Chạy thử bản đóng gói (ngoài môi trường MSYS2)
         shell: pwsh
+        timeout-minutes: 5
         run: |
           Expand-Archive dist/quickshot-*-windows-x86_64.zip -DestinationPath $env:RUNNER_TEMP/qs
           $exe = "$env:RUNNER_TEMP/qs/QuickShot/bin/quickshot.exe"
@@ -87,18 +88,24 @@ jobs:
           if ($alive) { Stop-Process -Id $g.Id -Force }
           Get-Content "$t/gui.err"
           if (-not $alive) { throw "quickshot gui thoát sớm (mã $($g.ExitCode))" }
-          # Phím tắt: ghi registry + tiến trình nền giữ phím, rồi gỡ.
-          Start-Process $exe -ArgumentList "hotkey", "--key", "<Ctrl><Alt>F9" -Wait
+          # Cài như người dùng (install.ps1, Windows PowerShell 5.1) với phím thử, rồi gỡ.
+          $prog = Join-Path $env:LOCALAPPDATA "Programs\QuickShot"
+          $menu = Join-Path ([Environment]::GetFolderPath("Programs")) "QuickShot.lnk"
+          powershell -NoProfile -ExecutionPolicy Bypass -File "$t/qs/QuickShot/install.ps1" -Key "<Ctrl><Alt>F9"
+          if ($LASTEXITCODE -ne 0) { throw "install.ps1 lỗi" }
           Start-Sleep -Seconds 2
           $run = (Get-ItemProperty "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run").QuickShot
           "Run = $run"
           $daemon = Get-CimInstance Win32_Process -Filter "Name='quickshot.exe'" | Where-Object { $_.CommandLine -like "*daemon*" }
+          if (-not (Test-Path "$prog/bin/quickshot.exe")) { throw "chưa copy vào $prog" }
+          if (-not (Test-Path $menu)) { throw "chưa có lối tắt Start Menu" }
           if (-not $run -or -not $daemon) { throw "gán phím tắt không thành công" }
-          Start-Process $exe -ArgumentList "hotkey", "--remove" -Wait
-          Start-Sleep -Seconds 2
-          $left = Get-CimInstance Win32_Process -Filter "Name='quickshot.exe'"
-          if ($left) { throw "tiến trình nền vẫn còn sau khi gỡ" }
-          "hotkey OK"
+          powershell -NoProfile -ExecutionPolicy Bypass -File "$prog/uninstall.ps1"
+          Start-Sleep -Seconds 6
+          if (Get-CimInstance Win32_Process -Filter "Name='quickshot.exe'") { throw "tiến trình nền vẫn còn sau khi gỡ" }
+          if (Test-Path $menu) { throw "lối tắt Start Menu vẫn còn" }
+          if (Test-Path $prog) { throw "thư mục cài vẫn còn" }
+          "install/uninstall OK"
       - uses: actions/upload-artifact@v4
         with:
           name: quickshot-windows

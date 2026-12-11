@@ -39,7 +39,9 @@ $lnk.WorkingDirectory = Join-Path $dst "bin"
 $lnk.Save()
 
 if (-not $NoHotkey) {
-    Start-Process -FilePath $exe -ArgumentList "hotkey", "--key", $Key -Wait -WindowStyle Hidden
+    # Không dùng -Wait: nó chờ cả tiến trình nền giữ phím (không bao giờ thoát).
+    $p = Start-Process -FilePath $exe -ArgumentList "hotkey", "--key", "`"$Key`"" -PassThru -WindowStyle Hidden
+    $p.WaitForExit()
 }
 
 Write-Host "Đã cài QuickShot vào $dst"
