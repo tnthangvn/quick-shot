@@ -9,7 +9,7 @@ Cài:     bấm đúp install.cmd
 Dùng:    bấm Print, kéo chuột chọn vùng (qua được nhiều màn hình), Enter để copy,
          Ctrl+S để lưu vào thư mục Pictures\Screenshots. Esc để thoát.
 Chạy thử không cài: bin\quickshot.exe
-Đổi phím: mở "QuickShot - Cài đặt" trong Start Menu, hoặc
+Đổi phím: mở "QuickShot Settings" trong Start Menu, hoặc
          bin\quickshot.exe hotkey --key "<Ctrl><Shift>s"
 Gỡ:      bấm đúp uninstall.cmd (trong %LOCALAPPDATA%\Programs\QuickShot)
 Cấu hình: %APPDATA%\quickshot\config.toml

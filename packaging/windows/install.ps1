@@ -31,7 +31,8 @@ $lnk.IconLocation = "$exe,0"
 $lnk.Description = "Chụp màn hình & chú thích"
 $lnk.Save()
 
-$settings = Join-Path ([Environment]::GetFolderPath("Programs")) "QuickShot - Cài đặt.lnk"
+# Tên lối tắt phải là chữ không dấu: WScript.Shell không lưu được tên có dấu.
+$settings = Join-Path ([Environment]::GetFolderPath("Programs")) "QuickShot Settings.lnk"
 $lnk = $shell.CreateShortcut($settings)
 $lnk.TargetPath = $exe
 $lnk.Arguments = "settings"
