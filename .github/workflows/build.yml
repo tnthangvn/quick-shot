@@ -30,7 +30,8 @@ jobs:
         run: packaging/build-linux.sh
       - name: Chạy thử bản dựng trên màn hình ảo
         run: |
-          sudo apt-get install -y xvfb
+          # Máy CI không có desktop/portal: chụp qua X11 bằng `import` (ImageMagick).
+          sudo apt-get install -y xvfb imagemagick
           xvfb-run -a target/release/quickshot full -o /tmp/test.png
           file /tmp/test.png
       - uses: actions/upload-artifact@v4

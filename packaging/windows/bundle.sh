@@ -25,7 +25,8 @@ cp "$EXE" "$OUT/bin/"
 
 # DLL: lấy đệ quy mọi DLL nằm trong $PREFIX/bin mà file thực thi cần.
 copy_deps() {
-  ldd "$1" | awk '{print $3}' | grep -i "^$PREFIX/bin/" | while read -r dll; do
+  # DLL lá không cần DLL nào khác của MSYS2: grep không khớp thì không phải lỗi.
+  { ldd "$1" | awk '{print $3}' | grep -i "^$PREFIX/bin/" || true; } | while read -r dll; do
     base=$(basename "$dll")
     if [ ! -f "$OUT/bin/$base" ]; then
       cp "$dll" "$OUT/bin/"
