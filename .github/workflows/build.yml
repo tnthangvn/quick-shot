@@ -114,6 +114,13 @@ jobs:
           if (Test-Path $menu) { throw "lối tắt Start Menu vẫn còn" }
           if (Test-Path $prog) { throw "thư mục cài vẫn còn" }
           "install/uninstall OK"
+      - name: Chẩn đoán bàn phím (giả lập phím thật)
+        shell: pwsh
+        continue-on-error: true
+        timeout-minutes: 5
+        run: |
+          $env:PATH = "C:\Windows\System32;C:\Windows"
+          & packaging/windows/ci-keyboard-test.ps1 -Exe "$env:RUNNER_TEMP/qs/QuickShot/bin/quickshot.exe"
       - uses: actions/upload-artifact@v4
         with:
           name: quickshot-windows
