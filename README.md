@@ -155,6 +155,18 @@ cargo build --release      # → target/release/quickshot
 Mã nguồn: `src/capture.rs` (chụp qua portal), `src/win.rs` + `src/hotkey_win.rs` (phần riêng Windows), `src/overlay.rs` (giao diện & công cụ), `src/render.rs` (vẽ chú thích),
 `src/output.rs` (clipboard/lưu), `src/hotkey.rs` (gsettings), `src/config.rs`, `src/model.rs`.
 
+## Phát hành bản mới
+
+Đứng ở nhánh `main` (đã `git pull`, không còn thay đổi chưa commit), rồi chạy:
+
+```bash
+./release.sh 1.0.1        # hỏi lại trước khi đẩy; thêm -y để khỏi hỏi
+```
+
+Script đổi version trong `Cargo.toml`/`Cargo.lock` nếu cần, commit, gắn tag `v1.0.1` rồi đẩy `main` và tag lên GitHub.
+CI thấy tag mới sẽ dựng `.deb`, `.tar.gz`, `.zip` Windows và tự tạo Release kèm 3 file đó (khoảng 15 phút).
+Tạo Release bằng tay trên GitHub (Releases > Draft a new release, tag mới dạng `v1.0.1`) cũng được, CI vẫn gắn file vào.
+
 ## Ẩn app luôn nổi trên cùng khi chụp
 
 Trước khi chụp, quickshot gửi `SIGUSR1` cho các app "luôn nổi trên cùng" (hiện tại: `quick-note`) để chúng ẩn đi, nhắc lại `SIGUSR1` mỗi 2 giây trong lúc lớp chọn vùng còn mở, và gửi `SIGUSR2` khi đóng. App bị ẩn nên tự hiện lại nếu ngừng nhận nhắc vài giây (phòng khi quickshot bị kill). Lý do: cửa sổ luôn nổi vừa lọt vào ảnh, vừa nằm đè lên lớp chọn vùng nên nuốt mất chuột và bàn phím.

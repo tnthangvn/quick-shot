@@ -146,3 +146,4 @@ jobs:
         with:
           files: out/*
           overwrite_files: true
+          generate_release_notes: true
