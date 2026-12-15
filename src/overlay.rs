@@ -1804,6 +1804,17 @@ fn build_windows(app: &gtk::Application, shared: &Shared) {
     }
     im.set_client_widget(shared.borrow().areas.first());
 
+    // Windows: cửa sổ mở từ tiến trình nền có thể hiện lên mà không nhận bàn phím.
+    #[cfg(windows)]
+    {
+        let debug = shared.borrow().debug;
+        for ms in [150u64, 600] {
+            glib::timeout_add_local_once(Duration::from_millis(ms), move || {
+                crate::win::take_keyboard_focus(debug);
+            });
+        }
+    }
+
     // đồng hồ để ẩn thông báo trạng thái
     let sh = shared.clone();
     glib::timeout_add_local(Duration::from_millis(500), move || {

@@ -120,7 +120,13 @@ jobs:
         timeout-minutes: 5
         run: |
           $env:PATH = "C:\Windows\System32;C:\Windows"
-          & packaging/windows/ci-keyboard-test.ps1 -Exe "$env:RUNNER_TEMP/qs/QuickShot/bin/quickshot.exe"
+          $old = "$env:RUNNER_TEMP/old"
+          try {
+            Invoke-WebRequest "https://github.com/tnthangvn/quick-shot/releases/download/v1.0.0/quickshot-1.0.0-windows-x86_64.zip" -OutFile "$env:RUNNER_TEMP/old.zip"
+            Expand-Archive "$env:RUNNER_TEMP/old.zip" -DestinationPath $old
+            $oldExe = "$old/QuickShot/bin/quickshot.exe"
+          } catch { $oldExe = "" }
+          & packaging/windows/ci-keyboard-test.ps1 -Exe "$env:RUNNER_TEMP/qs/QuickShot/bin/quickshot.exe" -OldExe $oldExe
       - uses: actions/upload-artifact@v4
         with:
           name: quickshot-windows

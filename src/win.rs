@@ -23,11 +23,168 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
 /// - Bật DPI-aware theo từng màn hình, để GDI trả về pixel thật (không bị Windows
 ///   phóng to mờ) và toạ độ màn hình là toạ độ vật lý.
 /// - File thực thi là ứng dụng cửa sổ (không bật cửa sổ console khi bấm phím tắt);
-///   khi chạy từ cmd/PowerShell thì gắn vào console cha để `--help`, `screens`... vẫn in ra.
+///   khi chạy lệnh dòng lệnh từ cmd/PowerShell thì gắn vào console cha để `--help`,
+///   `screens`... vẫn in ra.
+/// - Tiến trình nền và giao diện thì KHÔNG gắn console: gắn vào sẽ giữ cửa sổ cmd của
+///   install.cmd mở mãi (không đóng bằng phím được) và đóng cửa sổ đó thì tắt luôn
+///   tiến trình nền.
 pub fn init() {
     unsafe {
         SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
-        AttachConsole(ATTACH_PARENT_PROCESS);
+        if wants_console(std::env::args().skip(1)) {
+            AttachConsole(ATTACH_PARENT_PROCESS);
+        }
+    }
+}
+
+/// Lệnh có cần in ra console không. Không lệnh con = mở giao diện.
+fn wants_console(args: impl Iterator<Item = String>) -> bool {
+    let mut debug = false;
+    let mut sub: Option<String> = None;
+    let mut skip_value = false;
+    for a in args {
+        if skip_value {
+            skip_value = false;
+            continue;
+        }
+        match a.as_str() {
+            "--debug" => debug = true,
+            "-d" | "--delay" => skip_value = true,
+            s if s.starts_with('-') => {
+                // --help, --version, -h, -V... luôn cần in ra.
+                if sub.is_none() {
+                    return true;
+                }
+            }
+            s => {
+                if sub.is_none() {
+                    sub = Some(s.to_string());
+                }
+            }
+        }
+    }
+    match sub.as_deref() {
+        Some("daemon") => false,
+        None | Some("gui") | Some("settings") => debug,
+        _ => true,
+    }
+}
+
+/// Đưa cửa sổ của chính tiến trình này lên trước để nhận bàn phím.
+///
+/// Windows chặn ứng dụng tự giành focus; cửa sổ chụp mở từ tiến trình nền đôi khi
+/// hiện lên nhưng phím vẫn đi vào ứng dụng cũ (bấm Esc, Enter, Ctrl+C không ăn).
+/// Khi đó gắn tạm luồng nhập của cửa sổ đang giữ focus vào luồng này rồi gọi
+/// SetForegroundWindow, cách Windows cho phép.
+pub fn take_keyboard_focus(debug: bool) {
+    use windows_sys::Win32::System::Threading::{GetCurrentProcessId, GetCurrentThreadId};
+    use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
+        INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYEVENTF_KEYUP, SendInput, SetFocus,
+        VK_MENU,
+    };
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        BringWindowToTop, EnumWindows, GetCursorPos, GetForegroundWindow, GetWindowRect,
+        GetWindowThreadProcessId, IsWindowVisible, SetForegroundWindow,
+    };
+    use windows_sys::Win32::Foundation::{HWND, POINT};
+    use windows_sys::Win32::System::Threading::AttachThreadInput;
+
+    unsafe extern "system" fn collect(hwnd: HWND, lp: LPARAM) -> BOOL {
+        unsafe {
+            let list = &mut *(lp as *mut Vec<HWND>);
+            let mut pid = 0u32;
+            GetWindowThreadProcessId(hwnd, &mut pid);
+            if pid == GetCurrentProcessId() && IsWindowVisible(hwnd) != 0 {
+                list.push(hwnd);
+            }
+            1
+        }
+    }
+
+    unsafe {
+        let mut mine: Vec<HWND> = Vec::new();
+        EnumWindows(Some(collect), &mut mine as *mut Vec<HWND> as LPARAM);
+        if mine.is_empty() {
+            return;
+        }
+        let fg = GetForegroundWindow();
+        if mine.contains(&fg) {
+            return;
+        }
+        // Ưu tiên cửa sổ trên màn hình đang có con trỏ chuột.
+        let mut pt = POINT { x: 0, y: 0 };
+        GetCursorPos(&mut pt);
+        let target = mine
+            .iter()
+            .copied()
+            .find(|&h| {
+                let mut r: RECT = std::mem::zeroed();
+                GetWindowRect(h, &mut r) != 0
+                    && pt.x >= r.left
+                    && pt.x < r.right
+                    && pt.y >= r.top
+                    && pt.y < r.bottom
+            })
+            .unwrap_or(mine[0]);
+
+        let me = GetCurrentThreadId();
+        let fg_thread = if fg.is_null() {
+            0
+        } else {
+            GetWindowThreadProcessId(fg, null_mut())
+        };
+        let attached = fg_thread != 0 && fg_thread != me && AttachThreadInput(fg_thread, me, 1) != 0;
+        BringWindowToTop(target);
+        let mut ok = SetForegroundWindow(target) != 0;
+        if !ok {
+            // Một lần bấm-nhả Alt mở khoá SetForegroundWindow (Windows coi như người dùng
+            // vừa thao tác), không gõ ký tự nào vào đâu.
+            let key = |flags| INPUT {
+                r#type: INPUT_KEYBOARD,
+                Anonymous: INPUT_0 {
+                    ki: KEYBDINPUT {
+                        wVk: VK_MENU,
+                        wScan: 0,
+                        dwFlags: flags,
+                        time: 0,
+                        dwExtraInfo: 0,
+                    },
+                },
+            };
+            let inputs = [key(0), key(KEYEVENTF_KEYUP)];
+            SendInput(2, inputs.as_ptr(), std::mem::size_of::<INPUT>() as i32);
+            ok = SetForegroundWindow(target) != 0;
+        }
+        SetFocus(target);
+        if attached {
+            AttachThreadInput(fg_thread, me, 0);
+        }
+        if debug {
+            eprintln!("[focus] giành bàn phím: {}", if ok { "được" } else { "không được" });
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::wants_console;
+    fn w(a: &[&str]) -> bool {
+        wants_console(a.iter().map(|s| s.to_string()))
+    }
+    #[test]
+    fn console_rules() {
+        assert!(!w(&[]));
+        assert!(!w(&["gui"]));
+        assert!(!w(&["settings"]));
+        assert!(!w(&["daemon", "--key", "Print"]));
+        assert!(w(&["--debug", "gui"]));
+        assert!(w(&["-d", "2", "--debug"]));
+        assert!(!w(&["-d", "2", "gui"]));
+        assert!(w(&["--help"]));
+        assert!(w(&["--version"]));
+        assert!(w(&["screens"]));
+        assert!(w(&["full", "-o", "a.png"]));
+        assert!(w(&["hotkey", "--key", "Print"]));
     }
 }
 

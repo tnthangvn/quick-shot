@@ -1,7 +1,7 @@
 ﻿# Chẩn đoán bàn phím trên máy Windows của CI (không dùng cho người dùng).
 # Giả lập phím thật bằng keybd_event rồi xem quickshot có nhận phím không,
 # cửa sổ chụp có lên trước không, và bàn phím ở app khác còn dùng được không.
-param([Parameter(Mandatory)] [string]$Exe, [string]$Out = $env:RUNNER_TEMP)
+param([Parameter(Mandatory)] [string]$Exe, [string]$OldExe = "", [string]$Out = $env:RUNNER_TEMP)
 $ErrorActionPreference = "Continue"
 
 Add-Type @"
@@ -85,6 +85,24 @@ foreach ($cls in "Edit", "RichEditD2DPT") {
 $result.C_notepad_typing = ($text -match "abc")
 Stop-Process -Id $n.Id -Force -ErrorAction SilentlyContinue
 Stop-Process -Id $d.Id -Force -ErrorAction SilentlyContinue
+
+function Test-ConsoleHeld([string]$X, [string]$Label) {
+  # Như bấm đúp install.cmd: một cửa sổ cmd chạy "quickshot hotkey". Khi cmd xong,
+  # cửa sổ console (conhost) phải đóng; còn sống nghĩa là quickshot đã bám vào nó.
+  $c = Start-Process cmd.exe -ArgumentList "/c", "`"`"$X`" hotkey --key `"<Ctrl><Alt>F9`"`"" -PassThru
+  if (-not $c.WaitForExit(20000)) { "[$Label] cmd không thoát"; return $true }
+  Start-Sleep -Seconds 3
+  $held = [bool](Get-CimInstance Win32_Process -Filter "Name='conhost.exe' AND ParentProcessId=$($c.Id)")
+  $daemon = Get-CimInstance Win32_Process -Filter "Name='quickshot.exe'" | Where-Object { $_.CommandLine -like "*daemon*" }
+  "[$Label] tiến trình nền chạy=$([bool]$daemon) ; cửa sổ cmd còn giữ mở=$held"
+  Start-Process $X -ArgumentList "hotkey", "--remove" -Wait -WindowStyle Hidden
+  Get-Process quickshot -ErrorAction SilentlyContinue | Stop-Process -Force
+  return $held
+}
+
+"== D. Cửa sổ cmd lúc cài có bị giữ mở không"
+$result.D_new_console_held = Test-ConsoleHeld $Exe "bản mới"
+if ($OldExe) { $result.D_old_console_held = Test-ConsoleHeld $OldExe "bản 1.0.0" }
 
 "== Kết quả"
 $result.GetEnumerator() | Sort-Object Name | Format-Table -AutoSize | Out-String
