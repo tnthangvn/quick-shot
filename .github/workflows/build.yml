@@ -114,9 +114,8 @@ jobs:
           if (Test-Path $menu) { throw "lối tắt Start Menu vẫn còn" }
           if (Test-Path $prog) { throw "thư mục cài vẫn còn" }
           "install/uninstall OK"
-      - name: Chẩn đoán bàn phím (giả lập phím thật)
+      - name: Thử bàn phím (giả lập phím thật)
         shell: pwsh
-        continue-on-error: true
         timeout-minutes: 5
         run: |
           $env:PATH = "C:\Windows\System32;C:\Windows"

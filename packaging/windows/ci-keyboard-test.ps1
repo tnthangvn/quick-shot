@@ -101,8 +101,13 @@ function Test-ConsoleHeld([string]$X, [string]$Label) {
 }
 
 "== D. Cửa sổ cmd lúc cài có bị giữ mở không"
-$result.D_new_console_held = Test-ConsoleHeld $Exe "bản mới"
-if ($OldExe) { $result.D_old_console_held = Test-ConsoleHeld $OldExe "bản 1.0.0" }
+$r = Test-ConsoleHeld $Exe "bản mới"; $r[0]; $result.D_new_console_held = $r[-1]
+if ($OldExe) { $r = Test-ConsoleHeld $OldExe "bản 1.0.0"; $r[0]; $result.D_old_console_held = $r[-1] }
 
 "== Kết quả"
 $result.GetEnumerator() | Sort-Object Name | Format-Table -AutoSize | Out-String
+$bad = @()
+foreach ($k in "A_focus", "A_esc_closes", "B_gui_started", "B_focus", "B_esc_closes", "C_notepad_typing") { if (-not $result[$k]) { $bad += $k } }
+if ($result.D_new_console_held) { $bad += "D_new_console_held" }
+if ($bad) { throw "Lỗi bàn phím: $($bad -join ', ')" }
+"Bàn phím OK"
