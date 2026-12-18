@@ -98,6 +98,13 @@ fn build_ui(app: &Application) {
         .build();
     grid.attach(&hotkey_btn, 1, row, 1, 1);
     let hotkey_remove = Button::with_label("Gỡ");
+    #[cfg(target_os = "macos")]
+    {
+        hotkey_btn.set_label("Đặt trong ứng dụng Shortcuts của macOS");
+        hotkey_btn.set_tooltip_text(Some("Tạo shortcut: Run Shell Script → quickshot gui, rồi gán tổ hợp phím."));
+        hotkey_btn.set_sensitive(false);
+        hotkey_remove.set_sensitive(false);
+    }
     grid.attach(&hotkey_remove, 2, row, 1, 1);
     row += 1;
 

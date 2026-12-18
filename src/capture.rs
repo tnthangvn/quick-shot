@@ -10,7 +10,7 @@
 
 use image::RgbaImage;
 use std::path::{Path, PathBuf};
-#[cfg(unix)]
+#[cfg(all(unix, not(target_os = "macos")))]
 use std::process::Command;
 
 pub struct Captured {
@@ -19,8 +19,6 @@ pub struct Captured {
 }
 
 pub fn capture_all(debug: bool) -> Result<Captured, String> {
-    let mut errors = Vec::new();
-
     // Dùng để thử nghiệm: QUICKSHOT_FAKE_IMAGE=/path/anh.png thay cho chụp thật
     if let Some(p) = std::env::var_os("QUICKSHOT_FAKE_IMAGE") {
         let img = load_png(Path::new(&p))?;
@@ -30,6 +28,19 @@ pub fn capture_all(debug: bool) -> Result<Captured, String> {
         });
     }
 
+    #[cfg(target_os = "macos")]
+    return crate::mac::capture_all(debug).map(|image| Captured {
+        image,
+        source: "screencapture",
+    });
+
+    #[cfg(not(target_os = "macos"))]
+    capture_other(debug)
+}
+
+#[cfg(not(target_os = "macos"))]
+fn capture_other(debug: bool) -> Result<Captured, String> {
+    let mut errors = Vec::new();
     #[cfg(windows)]
     match crate::win::capture_virtual_screen() {
         Ok(img) => {
@@ -122,7 +133,7 @@ fn capture_portal() -> Result<RgbaImage, String> {
     Ok(img)
 }
 
-#[cfg(unix)]
+#[cfg(all(unix, not(target_os = "macos")))]
 fn external_commands() -> Vec<(&'static str, Vec<String>)> {
     let out = tmp_path();
     let o = out.to_string_lossy().to_string();
@@ -144,7 +155,7 @@ fn external_commands() -> Vec<(&'static str, Vec<String>)> {
     ]
 }
 
-#[cfg(unix)]
+#[cfg(all(unix, not(target_os = "macos")))]
 fn capture_command(cmd: &str, args: &[String]) -> Result<RgbaImage, String> {
     let out = args.last().cloned().unwrap_or_default();
     let status = Command::new(cmd)
@@ -161,7 +172,7 @@ fn capture_command(cmd: &str, args: &[String]) -> Result<RgbaImage, String> {
     Ok(img)
 }
 
-#[cfg(unix)]
+#[cfg(all(unix, not(target_os = "macos")))]
 fn tmp_path() -> PathBuf {
     let dir = std::env::var_os("XDG_RUNTIME_DIR")
         .map(PathBuf::from)

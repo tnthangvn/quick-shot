@@ -4,7 +4,7 @@
 //! quickshot: nó nuốt chuột/bàn phím ở vùng đó, và còn lọt vào ảnh chụp.
 //! Các app này quy ước: `SIGUSR1` = ẩn, `SIGUSR2` = hiện lại.
 
-#[cfg(unix)]
+#[cfg(target_os = "linux")]
 use std::process::Command;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -80,7 +80,7 @@ impl Drop for Hidden {
 }
 
 /// `true` nếu có tiến trình nhận tín hiệu.
-#[cfg(unix)]
+#[cfg(target_os = "linux")]
 fn signal(app: &str, sig: &str) -> bool {
     Command::new("pkill")
         .args([&format!("-{sig}"), "-x", app])
@@ -89,7 +89,7 @@ fn signal(app: &str, sig: &str) -> bool {
 }
 
 /// Windows không có tín hiệu USR1/USR2: không ẩn app nào.
-#[cfg(not(unix))]
+#[cfg(not(target_os = "linux"))]
 fn signal(_app: &str, _sig: &str) -> bool {
     false
 }

@@ -2,7 +2,7 @@
 
 use crate::capture::which;
 use image::RgbaImage;
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "macos")))]
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -48,7 +48,7 @@ pub enum WindowPolicy {
 /// Cửa sổ đó không xin được activation token (quickshot vừa ẩn cửa sổ của mình)
 /// nên GNOME Shell coi là cửa sổ đòi chú ý và hiện thông báo
 /// «Unknown — "wl-clipboard" is ready».
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "macos")))]
 pub fn wl_copy_opens_window() -> bool {
     std::env::var("XDG_CURRENT_DESKTOP")
         .unwrap_or_default()
@@ -59,6 +59,17 @@ pub fn wl_copy_opens_window() -> bool {
 /// Copy PNG vào clipboard bằng wl-copy (Wayland) hoặc xclip/xsel (X11).
 /// Các công cụ này tự fork để giữ nội dung sau khi ta thoát.
 pub fn copy_png_external(png: &[u8], policy: WindowPolicy) -> ClipResult {
+    #[cfg(target_os = "macos")]
+    {
+        let _ = policy;
+        return match crate::mac::copy_png(png) {
+            Ok(()) => ClipResult::Done,
+            Err(e) => {
+                eprintln!("quickshot: copy clipboard lỗi: {e}");
+                ClipResult::NeedGtk
+            }
+        };
+    }
     #[cfg(windows)]
     {
         let _ = policy;
@@ -73,11 +84,11 @@ pub fn copy_png_external(png: &[u8], policy: WindowPolicy) -> ClipResult {
             }
         };
     }
-    #[cfg(not(windows))]
+    #[cfg(not(any(windows, target_os = "macos")))]
     copy_png_unix(png, policy)
 }
 
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "macos")))]
 fn copy_png_unix(png: &[u8], policy: WindowPolicy) -> ClipResult {
     let wayland = std::env::var_os("WAYLAND_DISPLAY").is_some();
     let skip_wl_copy = wayland && policy == WindowPolicy::Avoid && wl_copy_opens_window();
@@ -116,15 +127,17 @@ fn copy_png_unix(png: &[u8], policy: WindowPolicy) -> ClipResult {
 
 /// Copy chuỗi văn bản bằng wl-copy / xclip. Trả về false nếu không có công cụ.
 pub fn copy_text_external(text: &str) -> bool {
+    #[cfg(target_os = "macos")]
+    return crate::mac::copy_text(text);
     #[cfg(windows)]
     {
         return crate::win::copy_text(text).is_ok();
     }
-    #[cfg(not(windows))]
+    #[cfg(not(any(windows, target_os = "macos")))]
     copy_text_unix(text)
 }
 
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "macos")))]
 fn copy_text_unix(text: &str) -> bool {
     let candidates: [(&str, Vec<&str>); 2] = [
         ("wl-copy", vec![]),
